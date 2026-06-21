@@ -108,7 +108,8 @@ func ProcessExcelAsync(jobId string, fileByte []byte) {
 	}
 
 	tx := DB.Begin()
-	for _, c := range contacts {
+	for i := range contacts {
+		c := &contacts[i]
 		err := tx.Where(Contact{Email: c.Email}).
 			Assign(Contact{
 				FirstName:   c.FirstName,
@@ -121,7 +122,7 @@ func ProcessExcelAsync(jobId string, fileByte []byte) {
 				Phone:       c.Phone,
 				Web:         c.Web,
 				UpdatedAt:   time.Now(),
-			}).FirstOrCreate(&c).Error
+			}).FirstOrCreate(c).Error
 
 		if err != nil {
 			tx.Rollback()
@@ -135,12 +136,15 @@ func ProcessExcelAsync(jobId string, fileByte []byte) {
 		return
 	}
 
-	var allContacts []Contact
-	if err := DB.Find(&allContacts).Error; err == nil {
-		contactsJson, err := json.Marshal(allContacts)
-		if err == nil {
-			RedisClient.Set(ctx, "contacts:all", contactsJson, 5*time.Minute)
+	cacheFields := make(map[string]interface{}, len(contacts))
+	for _, c := range contacts {
+		if contactJson, err := json.Marshal(c); err == nil {
+			cacheFields[c.Email] = contactJson
 		}
+	}
+	if len(cacheFields) > 0 {
+		RedisClient.HSet(ctx, "contacts:all", cacheFields)
+		RedisClient.Expire(ctx, "contacts:all", 5*time.Minute)
 	}
 
 	updateJobStatus("SUCCESS", "")

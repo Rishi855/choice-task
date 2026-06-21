@@ -65,16 +65,20 @@ func GetJobStatus(c *gin.Context) {
 }
 
 func GetContacts(c *gin.Context) {
-	val, err := RedisClient.Get(Ctx, "contacts:all").Result()
-	if err == nil {
-		var contacts []Contact
-		if err := json.Unmarshal([]byte(val), &contacts); err == nil {
-			c.JSON(http.StatusOK, gin.H{
-				"source":   "cache",
-				"contacts": contacts,
-			})
-			return
+	cached, err := RedisClient.HGetAll(Ctx, "contacts:all").Result()
+	if err == nil && len(cached) > 0 {
+		contacts := make([]Contact, 0, len(cached))
+		for _, v := range cached {
+			var contact Contact
+			if err := json.Unmarshal([]byte(v), &contact); err == nil {
+				contacts = append(contacts, contact)
+			}
 		}
+		c.JSON(http.StatusOK, gin.H{
+			"source":   "cache",
+			"contacts": contacts,
+		})
+		return
 	}
 
 	var contacts []Contact
@@ -83,9 +87,15 @@ func GetContacts(c *gin.Context) {
 		return
 	}
 
-	contactsJSON, err := json.Marshal(contacts)
-	if err == nil {
-		RedisClient.Set(Ctx, "contacts:all", contactsJSON, 5*time.Minute)
+	cacheFields := make(map[string]interface{}, len(contacts))
+	for _, contact := range contacts {
+		if contactJSON, err := json.Marshal(contact); err == nil {
+			cacheFields[contact.Email] = contactJSON
+		}
+	}
+	if len(cacheFields) > 0 {
+		RedisClient.HSet(Ctx, "contacts:all", cacheFields)
+		RedisClient.Expire(Ctx, "contacts:all", 5*time.Minute)
 	}
 	c.JSON(http.StatusOK, gin.H{
 		"source":   "database",
@@ -143,12 +153,9 @@ func UpdateContact(c *gin.Context) {
 		return
 	}
 
-	var allContacts []Contact
-	if err := DB.Find(&allContacts).Error; err == nil {
-		contactJSON, err := json.Marshal(allContacts)
-		if err == nil {
-			RedisClient.Set(Ctx, "contacts:all", contactJSON, 5*time.Minute)
-		}
+	if contactJSON, err := json.Marshal(contact); err == nil {
+		RedisClient.HSet(Ctx, "contacts:all", contact.Email, contactJSON)
+		RedisClient.Expire(Ctx, "contacts:all", 5*time.Minute)
 	}
 
 	c.JSON(http.StatusOK, gin.H{
@@ -170,6 +177,6 @@ func DeleteContact(c *gin.Context) {
 		return
 	}
 
-	RedisClient.Del(Ctx, "contacts:all")
+	RedisClient.HDel(Ctx, "contacts:all", contact.Email)
 	c.JSON(http.StatusOK, gin.H{"message": "Contact deleted successfully"})
 }

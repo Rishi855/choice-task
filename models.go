@@ -9,7 +9,7 @@ type Contact struct {
 	CompanyName string    `json:"company_name"`
 	Address     string    `json:"address"`
 	City        string    `json:"city"`
-	County     string    `json:"county"`
+	County      string    `json:"county"`
 	Postal      string    `json:"postal"`
 	Phone       string    `json:"phone"`
 	Email       string    `gorm:"uniqueIndex; not null" json:"email"`
@@ -24,7 +24,7 @@ type UpdateContactInput struct {
 	CompanyName *string `json:"company_name"`
 	Address     *string `json:"address"`
 	City        *string `json:"city"`
-	County     *string `json:"county"`
+	County      *string `json:"county"`
 	Postal      *string `json:"postal"`
 	Phone       *string `json:"phone"`
 	Email       *string `json:"email"`
